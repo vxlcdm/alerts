@@ -235,7 +235,7 @@
   </div>
 
   <div style="display: flex; justify-content: space-between; align-items: center;">
-    <button id="audio-toggle" class="btn-secondary" onclick="toggleAudio()">🔇 Enable Sound</button>
+    <button id="audio-toggle" class="btn-secondary" style="color: var(--green); border-color: var(--green);" onclick="toggleAudio()">🔊 Sound On</button>
     <span id="sync-time" class="meta-text">Updating...</span>
   </div>
 
@@ -305,28 +305,43 @@
   populateDatalist();
 
   // 2. Audio & Alert System State
-  let soundEnabled = false;
+  let soundEnabled = true;
   let audioCtx = null;
   let isInitialLoad = true;
-  let knownTriggeredIds = new Set(); // Keeps track of alerts we've already popped up for
+  let knownTriggeredIds = new Set();
 
-  function toggleAudio() {
-    // Browsers require audio contexts to be created/resumed after a user gesture
+  function initAudioEngine() {
     if (!audioCtx) {
       audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     }
+    
+    // Attempt immediate resume
     if (audioCtx.state === 'suspended') {
-      audioCtx.resume();
+      audioCtx.resume().then(() => {
+        console.log("🔊 Audio Context successfully auto-resumed via site permissions.");
+      }).catch(err => {
+        console.warn("Autoplay blocked by browser. Ensure Sound permission is set to 'Allow' in Site Settings.", err);
+      });
     }
-    
+  }
+
+  // Run immediately on page load
+  initAudioEngine();
+
+  // Fallbacks: Catch the very first click/keypress just in case Autoplay was denied
+  window.addEventListener('click', initAudioEngine, { once: true });
+  window.addEventListener('keydown', initAudioEngine, { once: true });
+
+  function toggleAudio() {
+    initAudioEngine();
     soundEnabled = !soundEnabled;
-    const btn = document.getElementById('audio-toggle');
     
+    const btn = document.getElementById('audio-toggle');
     if (soundEnabled) {
       btn.innerText = "🔊 Sound On";
       btn.style.color = "var(--green)";
       btn.style.borderColor = "var(--green)";
-      playBeep(); // Play a test beep when turning on
+      playBeep(); // Test beep when re-enabling
     } else {
       btn.innerText = "🔇 Enable Sound";
       btn.style.color = "var(--text-muted)";
@@ -335,8 +350,11 @@
   }
 
   function playBeep() {
-    if (!soundEnabled || !audioCtx) return;
+    if (!soundEnabled) return;
     
+    initAudioEngine();
+    if (!audioCtx || audioCtx.state !== 'running') return;
+
     const osc = audioCtx.createOscillator();
     const gainNode = audioCtx.createGain();
     
@@ -344,11 +362,11 @@
     gainNode.connect(audioCtx.destination);
     
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(800, audioCtx.currentTime); // High pitch beep
+    osc.frequency.setValueAtTime(880, audioCtx.currentTime); // High pitch tone
     gainNode.gain.setValueAtTime(0.5, audioCtx.currentTime); // Volume
     
     osc.start();
-    osc.stop(audioCtx.currentTime + 0.5); // Beep for half a second
+    osc.stop(audioCtx.currentTime + 0.5); // 0.5 second beep
   }
 
   function triggerPopup(alertObj) {
@@ -398,7 +416,7 @@
       const parsed = JSON.parse(cleaned);
       const incomingAlerts = parsed.alerts || [];
 
-      // Check for newly triggered alerts (compare with knownTriggeredIds)
+      // Trigger popups/sounds for new hits
       if (!isInitialLoad) {
         incomingAlerts.forEach(a => {
           if (a.active === false && !knownTriggeredIds.has(a.id)) {
@@ -407,7 +425,7 @@
         });
       }
 
-      // Update our known triggered list so we don't alert on them again
+      // Record everything that has already been triggered
       incomingAlerts.forEach(a => {
         if (a.active === false) {
           knownTriggeredIds.add(a.id);
