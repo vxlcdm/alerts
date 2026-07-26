@@ -211,6 +211,9 @@
 </head>
 <body>
 
+<!-- Hidden Custom Audio Element -->
+<audio id="custom-alert-sound" src="alert.mp3" preload="auto"></audio>
+
 <!-- Toast Notification Container -->
 <div id="toast-container"></div>
 
@@ -306,42 +309,36 @@
 
   // 2. Audio & Alert System State
   let soundEnabled = true;
-  let audioCtx = null;
   let isInitialLoad = true;
   let knownTriggeredIds = new Set();
 
   function initAudioEngine() {
-    if (!audioCtx) {
-      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    }
-    
-    // Attempt immediate resume
-    if (audioCtx.state === 'suspended') {
-      audioCtx.resume().then(() => {
-        console.log("🔊 Audio Context successfully auto-resumed via site permissions.");
+    const audioElement = document.getElementById('custom-alert-sound');
+    if (audioElement) {
+      audioElement.play().then(() => {
+        audioElement.pause();
+        audioElement.currentTime = 0;
+        console.log("🔊 Custom audio unlocked successfully via site permissions.");
       }).catch(err => {
-        console.warn("Autoplay blocked by browser. Ensure Sound permission is set to 'Allow' in Site Settings.", err);
+        console.warn("Autoplay blocked. Ensure Sound permission is set to 'Allow' in Chrome Site Settings.", err);
       });
     }
   }
 
-  // Run immediately on page load
   initAudioEngine();
 
-  // Fallbacks: Catch the very first click/keypress just in case Autoplay was denied
   window.addEventListener('click', initAudioEngine, { once: true });
   window.addEventListener('keydown', initAudioEngine, { once: true });
 
   function toggleAudio() {
-    initAudioEngine();
     soundEnabled = !soundEnabled;
-    
     const btn = document.getElementById('audio-toggle');
+    
     if (soundEnabled) {
       btn.innerText = "🔊 Sound On";
       btn.style.color = "var(--green)";
       btn.style.borderColor = "var(--green)";
-      playBeep(); // Test beep when re-enabling
+      playBeep(); 
     } else {
       btn.innerText = "🔇 Enable Sound";
       btn.style.color = "var(--text-muted)";
@@ -349,24 +346,32 @@
     }
   }
 
+  // Play sound 3 times sequentially
   function playBeep() {
     if (!soundEnabled) return;
     
-    initAudioEngine();
-    if (!audioCtx || audioCtx.state !== 'running') return;
+    const audioElement = document.getElementById('custom-alert-sound');
+    if (!audioElement) return;
 
-    const osc = audioCtx.createOscillator();
-    const gainNode = audioCtx.createGain();
-    
-    osc.connect(gainNode);
-    gainNode.connect(audioCtx.destination);
-    
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(880, audioCtx.currentTime); // High pitch tone
-    gainNode.gain.setValueAtTime(0.5, audioCtx.currentTime); // Volume
-    
-    osc.start();
-    osc.stop(audioCtx.currentTime + 0.5); // 0.5 second beep
+    let playCount = 0;
+    const totalPlays = 3;
+
+    function playSequence() {
+      if (playCount >= totalPlays || !soundEnabled) return;
+      
+      audioElement.currentTime = 0;
+      audioElement.play().then(() => {
+        playCount++;
+        if (playCount < totalPlays) {
+          // Wait for audio to finish or schedule next beat after a short pause (e.g., 800ms gap)
+          setTimeout(playSequence, 800);
+        }
+      }).catch(err => {
+        console.error("Playback failed:", err);
+      });
+    }
+
+    playSequence();
   }
 
   function triggerPopup(alertObj) {
@@ -379,7 +384,6 @@
     
     document.getElementById('toast-container').appendChild(toast);
     
-    // Remove the toast after 6 seconds
     setTimeout(() => {
       toast.style.opacity = '0';
       toast.style.transition = 'opacity 0.5s ease';
@@ -416,7 +420,6 @@
       const parsed = JSON.parse(cleaned);
       const incomingAlerts = parsed.alerts || [];
 
-      // Trigger popups/sounds for new hits
       if (!isInitialLoad) {
         incomingAlerts.forEach(a => {
           if (a.active === false && !knownTriggeredIds.has(a.id)) {
@@ -425,7 +428,6 @@
         });
       }
 
-      // Record everything that has already been triggered
       incomingAlerts.forEach(a => {
         if (a.active === false) {
           knownTriggeredIds.add(a.id);
@@ -479,7 +481,6 @@
     const activeList = alerts.filter(a => a.active !== false);
     const triggeredList = alerts.filter(a => a.active === false);
 
-    // Calculate Statistics
     document.getElementById('total-open-count').innerText = activeList.length;
 
     const counts = {};
@@ -491,9 +492,8 @@
     Object.keys(counts).sort().forEach(sym => {
       breakdownHtml += `<div class="asset-chip">${sym}: <span>${counts[sym]}</span></div>`;
     });
-    document.getElementById('asset-breakdown').innerHTML = breakdownHtml || '<div style="color:var(--text-muted); font-size:11px;">No active trackers</div>';
+    document.getElementById('asset-breakdown').innerHTML = breakdownHtml || '<div style="color:var(--text-muted); font-size:11px;">No active assets</div>';
 
-    // Render Active Trackers
     let activeHtml = "";
     activeList.forEach(a => {
       const createStr = a.createdAt ? new Date(a.createdAt).toLocaleString('en-US', {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'}) : '';
@@ -511,7 +511,6 @@
     });
     document.getElementById('active-list').innerHTML = activeHtml || '<div style="color:var(--text-muted); font-size:12px;">No active trackers.</div>';
 
-    // Render Triggered Alerts (Sorted latest first)
     triggeredList.sort((a, b) => (b.triggeredAt || 0) - (a.triggeredAt || 0));
     let triggeredHtml = "";
     triggeredList.forEach(a => {
