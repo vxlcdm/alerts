@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TV Alert Terminal</title>
+  <style>
+    :root {
+      --bg-color: #131722;
+      --card-bg: #1e222d;
+      --border-color: #2a2e39;
+      --accent-color: #2962FF;
+      --text-main: #d1d4dc;
+      --text-muted: #787b86;
+      --green: #4caf50;
+      --red: #ef5350;
+      --orange: #ff9800;
+    }
+
+    body {
+      margin: 0;
+      padding: 16px;
+      background-color: var(--bg-color);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+      display: flex;
+      justify-content: center;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 480px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    .title-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .title {
+      font-size: 18px;
+      font-weight: bold;
+      color: var(--accent-color);
+    }
+
+    .status-badge {
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: var(--border-color);
+    }
+
+    button {
+      background: var(--accent-color);
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      padding: 8px 14px;
+      font-weight: bold;
+      cursor: pointer;
+      font-size: 13px;
+    }
+
+    button.btn-secondary {
+      background: transparent;
+      border: 1px solid var(--border-color);
+      color: var(--text-muted);
+    }
+
+    .section-title {
+      font-weight: bold;
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .scroll-container {
+      max-height: 320px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+
+    .alert-card {
+      background: var(--card-bg);
+      padding: 10px 12px;
+      border-radius: 6px;
+      margin-bottom: 8px;
+      border-left: 4px solid var(--border-color);
+    }
+
+    .alert-card.active { border-left-color: var(--green); }
+    .alert-card.triggered { border-left-color: var(--orange); }
+
+    .card-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 4px;
+    }
+
+    .symbol { font-weight: bold; color: #fff; font-size: 15px; }
+    .meta-text { color: var(--text-muted); font-size: 11px; }
+    .price-text { font-size: 13px; color: var(--text-main); }
+
+    /* Modal Form */
+    .modal-overlay {
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(0,0,0,0.8);
+      display: none;
+      justify-content: center;
+      align-items: center;
+      z-index: 999;
+    }
+
+    .modal {
+      background: var(--card-bg);
+      padding: 20px;
+      border-radius: 12px;
+      width: 320px;
+      border: 1px solid var(--border-color);
+    }
+
+    input, select {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 10px;
+      background: #0d0f14;
+      color: #fff;
+      border: 1px solid var(--border-color);
+      border-radius: 6px;
+      margin: 6px 0 14px;
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <div class="header">
+    <div class="title-group">
+      <span class="title">📡 Remote Terminal</span>
+      <span id="engine-status" class="status-badge" style="color: var(--orange);">Checking...</span>
+    </div>
+    <button onclick="openModal()">+ Add Alert</button>
+  </div>
+
+  <div style="display: flex; justify-content: space-between; align-items: center;">
+    <button id="audio-toggle" class="btn-secondary" onclick="toggleAudio()">🔇 Enable Sound</button>
+    <span id="sync-time" class="meta-text">Syncing...</span>
+  </div>
+
+  <!-- Active Trackers -->
+  <div>
+    <div class="section-title" style="color: var(--green);">🟢 Active Trackers</div>
+    <div id="active-list" class="scroll-container">
+      <div style="color: var(--text-muted); font-size: 12px;">Loading alerts...</div>
+    </div>
+  </div>
+
+  <!-- Triggered Alerts -->
+  <div>
+    <div class="section-title" style="color: var(--text-muted);">🔴 Triggered Alerts</div>
+    <div id="triggered-list" class="scroll-container">
+      <div style="color: var(--text-muted); font-size: 12px;">No triggered alerts.</div>
+    </div>
+  </div>
+</div>
+
+<!-- Add/Edit Alert Modal -->
+<div id="alert-modal" class="modal-overlay">
+  <div class="modal">
+    <h3 style="margin-top:0; color:#fff;" id="modal-title">➕ Add Remote Alert</h3>
+    <label class="meta-text">Symbol</label>
+    <input id="alert-symbol" placeholder="e.g. BTCUSD" oninput="this.value = this.value.toUpperCase()">
+    
+    <label class="meta-text">Target Price</label>
+    <input id="alert-target" type="number" step="any" placeholder="0.00">
+    
+    <label class="meta-text">Condition</label>
+    <select id="alert-condition">
+      <option value="above">Crosses Above</option>
+      <option value="below">Crosses Below</option>
+    </select>
+    
+    <div style="display:flex; gap:10px; justify-content:flex-end;">
+      <button class="btn-secondary" onclick="closeModal()">Cancel</button>
+      <button onclick="saveAlert()">Save Alert</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  // CONFIGURATION
+  const GIST_API = "https://api.github.com/gists/d9af592bb4d7c76c2ef5431c94eab49f";
+  // Enter your PAT Token here or prompt for it once and store in localStorage
+  let GITHUB_TOKEN = localStorage.getItem('user_gh_pat') || "";
+
+  if (!GITHUB_TOKEN) {
+    GITHUB_TOKEN = prompt("Enter your GitHub Personal Access Token (PAT):");
+    if (GITHUB_TOKEN) localStorage.setItem('user_gh_pat', GITHUB_TOKEN);
+  }
+
+  let alerts = [];
+  let gistFileName = "gistfile1.txt";
+  let audioEnabled = false;
+  let audioCtx = null;
+  let knownTriggeredIds = new Set();
+
+  function toggleAudio() {
+    audioEnabled = !audioEnabled;
+    const btn = document.getElementById('audio-toggle');
+    if (audioEnabled) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      btn.innerText = "🔊 Sound Active";
+      btn.style.color = "var(--green)";
+      if (Notification.permission !== "granted") Notification.requestPermission();
+    } else {
+      btn.innerText = "🔇 Enable Sound";
+      btn.style.color = "var(--text-muted)";
+    }
+  }
+
+  function playChime() {
+    if (!audioEnabled || !audioCtx) return;
+    try {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(880, audioCtx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(440, audioCtx.currentTime + 0.5);
+      gain.gain.setValueAtTime(1.0, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.5);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.5);
+    } catch(e) {}
+  }
+
+  async function fetchGist() {
+    try {
+      const res = await fetch(GIST_API + "?nocache=" + Date.now(), {
+        headers: { "Authorization": "Bearer " + GITHUB_TOKEN }
+      });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const data = await res.json();
+      
+      gistFileName = Object.keys(data.files)[0];
+      const rawContent = data.files[gistFileName].content;
+      const cleaned = rawContent.replace(/,\s*([\]}])/g, '$1');
+      const parsed = JSON.parse(cleaned);
+      
+      alerts = parsed.alerts || [];
+      
+      // Heartbeat Check (Tablet updates this)
+      if (parsed.heartbeat) {
+        const diffSeconds = (Date.now() - parsed.heartbeat) / 1000;
+        const statusEl = document.getElementById('engine-status');
+        if (diffSeconds < 30) {
+          statusEl.innerText = "🟢 Engine Online";
+          statusEl.style.color = "var(--green)";
+        } else {
+          statusEl.innerText = "🔴 Engine Stalled";
+          statusEl.style.color = "var(--red)";
+        }
+      }
+
+      render();
+      document.getElementById('sync-time').innerText = "Synced: " + new Date().toLocaleTimeString();
+    } catch (err) {
+      document.getElementById('sync-time').innerText = "Sync Fail: " + err.message;
+    }
+  }
+
+  async function pushGist() {
+    try {
+      const payload = { files: {} };
+      payload.files[gistFileName] = { content: JSON.stringify({ alerts: alerts }, null, 2) };
+      
+      await fetch(GIST_API, {
+        method: "PATCH",
+        headers: {
+          "Authorization": "Bearer " + GITHUB_TOKEN,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify(payload)
+      });
+      fetchGist();
+    } catch (e) {
+      alert("Error saving alert to Gist: " + e.message);
+    }
+  }
+
+  function render() {
+    const activeList = alerts.filter(a => a.active !== false);
+    const triggeredList = alerts.filter(a => a.active === false);
+
+    // Sort Triggered: Latest triggered first
+    triggeredList.sort((a, b) => (b.triggeredAt || 0) - (a.triggeredAt || 0));
+
+    // Check for newly triggered items to sound chime
+    triggeredList.forEach(a => {
+      if (!knownTriggeredIds.has(a.id)) {
+        if (knownTriggeredIds.size > 0) { // Don't chime on initial page load
+          playChime();
+          if (Notification.permission === "granted") {
+            new Notification(`🚨 TV Alert: ${a.symbol}`, { body: `Crossed ${a.target}` });
+          }
+        }
+        knownTriggeredIds.add(a.id);
+      }
+    });
+
+    // Render Active
+    let activeHtml = "";
+    activeList.forEach(a => {
+      const createStr = a.createdAt ? new Date(a.createdAt).toLocaleString('en-US', {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'}) : '';
+      activeHtml += `
+        <div class="alert-card active">
+          <div class="card-row">
+            <span class="symbol">${a.symbol}</span>
+            <span style="color:var(--red); cursor:pointer; font-weight:bold;" onclick="deleteAlert(${a.id})">✕</span>
+          </div>
+          <div class="card-row">
+            <span class="price-text">${a.condition.toUpperCase()} ${a.target}</span>
+            <span class="meta-text">${createStr}</span>
+          </div>
+        </div>`;
+    });
+    document.getElementById('active-list').innerHTML = activeHtml || '<div style="color:var(--text-muted); font-size:12px;">No active trackers.</div>';
+
+    // Render Triggered
+    let triggeredHtml = "";
+    triggeredList.forEach(a => {
+      const hitStr = a.triggeredAt ? new Date(a.triggeredAt).toLocaleString('en-US', {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'}) : '';
+      triggeredHtml += `
+        <div class="alert-card triggered">
+          <div class="card-row">
+            <span class="symbol">${a.symbol}</span>
+            <span class="meta-text" style="color:var(--orange)">Hit: ${hitStr}</span>
+          </div>
+          <div class="card-row">
+            <span class="price-text">${a.condition.toUpperCase()} ${a.target}</span>
+            <span style="color:var(--red); cursor:pointer; font-size:11px;" onclick="deleteAlert(${a.id})">Delete</span>
+          </div>
+        </div>`;
+    });
+    document.getElementById('triggered-list').innerHTML = triggeredHtml || '<div style="color:var(--text-muted); font-size:12px;">No triggered alerts.</div>';
+  }
+
+  function saveAlert() {
+    const symbol = document.getElementById('alert-symbol').value.trim().toUpperCase();
+    const target = parseFloat(document.getElementById('alert-target').value);
+    const condition = document.getElementById('alert-condition').value;
+
+    if (symbol && !isNaN(target)) {
+      alerts.push({
+        id: Date.now(),
+        symbol: symbol,
+        target: target,
+        condition: condition,
+        active: true,
+        createdAt: Date.now(),
+        triggeredAt: 0
+      });
+      closeModal();
+      pushGist();
+    }
+  }
+
+  function deleteAlert(id) {
+    alerts = alerts.filter(a => a.id !== id);
+    pushGist();
+  }
+
+  function openModal() { document.getElementById('alert-modal').style.display = 'flex'; }
+  function closeModal() { document.getElementById('alert-modal').style.display = 'none'; }
+
+  // Initial Poll & Loop
+  fetchGist();
+  setInterval(fetchGist, 5000);
+</script>
+</body>
+</html>
