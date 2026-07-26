@@ -377,7 +377,11 @@
     
     const toast = document.createElement('div');
     toast.className = 'toast';
-    toast.innerHTML = `🚨 ALERT: ${alertObj.symbol} crossed ${alertObj.condition} ${alertObj.target}`;
+    
+    // Check if the external engine provided a trigger price
+    const currentPriceText = alertObj.triggerPrice ? ` (Current: ${alertObj.triggerPrice})` : '';
+    
+    toast.innerHTML = `🚨 ALERT: ${alertObj.symbol} crossed ${alertObj.condition} ${alertObj.target}${currentPriceText}`;
     
     document.getElementById('toast-container').appendChild(toast);
     
@@ -521,6 +525,9 @@
         ? `<span style="color:var(--red); font-weight:bold; font-size: 11px;">Deleted</span>` 
         : `<span style="color:var(--orange); font-weight:bold; font-size: 11px;">Triggered</span>`;
 
+      // Trigger Price String
+      const triggerPriceStr = a.triggerPrice ? ` <span style="color:var(--orange); font-size:11px;">(Hit: ${a.triggerPrice})</span>` : '';
+
       triggeredHtml += `
         <div class="alert-card triggered">
           <div class="card-row">
@@ -528,7 +535,7 @@
             ${statusBadge}
           </div>
           <div class="card-row" style="align-items: flex-end; margin-top: 4px;">
-            <span style="font-size:13px; color:#fff;">${a.condition.toUpperCase()} ${a.target}</span>
+            <span style="font-size:13px; color:#fff;">${a.condition.toUpperCase()} ${a.target}${triggerPriceStr}</span>
             <div style="text-align: right; color:var(--text-muted); font-size:11px; line-height:1.4;">
               <div>In: ${createStr}</div>
               <div>Out: ${outStr}</div>
@@ -552,7 +559,8 @@
         condition: condition,
         active: true,
         createdAt: Date.now(),
-        triggeredAt: 0
+        triggeredAt: 0,
+        triggerPrice: null // Included for schema consistency
       });
       closeModal();
       pushGist();
