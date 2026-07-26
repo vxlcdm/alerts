@@ -252,7 +252,7 @@
 
   <!-- Triggered Alerts -->
   <div>
-    <div style="font-weight:bold; color: var(--text-muted); margin-bottom:8px; border-top: 1px solid var(--border-color); padding-top: 10px;">🔴 Triggered Alerts</div>
+    <div style="font-weight:bold; color: var(--text-muted); margin-bottom:8px; border-top: 1px solid var(--border-color); padding-top: 10px;">🔴 Triggered / Archived Alerts</div>
     <div id="triggered-list" class="scroll-container">
       <div style="color: var(--text-muted); font-size: 12px;">No triggered alerts.</div>
     </div>
@@ -294,7 +294,7 @@
     "Micro Silver", "NZDCAD", "NZDJPY", "NZDUSD", "Nasdaq 100", "Natural Gas Fut",
     "Platinum (XPT)", "Ripple", "S&P 500", "Silver (CME)", "Silver (FXCM)", "Silver (PepS)",
     "Silver (VanT)", "Solana", "US 10Y Yield", "USDCAD", "USDCHF", "USDJPY",
-    "Volatility Index", "WTI Crude"
+    "BTCUSDT", "BTCUSD", "Volatility Index", "WTI Crude"
   ];
 
   function populateDatalist() {
@@ -363,7 +363,6 @@
       audioElement.play().then(() => {
         playCount++;
         if (playCount < totalPlays) {
-          // Wait for audio to finish or schedule next beat after a short pause (e.g., 800ms gap)
           setTimeout(playSequence, 800);
         }
       }).catch(err => {
@@ -377,7 +376,6 @@
   function triggerPopup(alertObj) {
     playBeep();
     
-    // Create HTML Toast
     const toast = document.createElement('div');
     toast.className = 'toast';
     toast.innerHTML = `🚨 ALERT: ${alertObj.symbol} crossed ${alertObj.condition} ${alertObj.target}`;
@@ -501,7 +499,8 @@
         <div class="alert-card active">
           <div class="card-row">
             <span class="symbol">${a.symbol}</span>
-            <span style="color:var(--red); cursor:pointer; font-weight:bold;" onclick="deleteAlert(${a.id})">✕</span>
+            <!-- Clicking '✕' now archives the alert instead of deleting it permanently -->
+            <span style="color:var(--red); cursor:pointer; font-weight:bold;" title="Archive / Set Inactive" onclick="deleteAlert(${a.id})">✕</span>
           </div>
           <div class="card-row">
             <span style="font-size:13px; color:#fff;">${a.condition.toUpperCase()} ${a.target}</span>
@@ -514,16 +513,16 @@
     triggeredList.sort((a, b) => (b.triggeredAt || 0) - (a.triggeredAt || 0));
     let triggeredHtml = "";
     triggeredList.forEach(a => {
-      const hitStr = a.triggeredAt ? new Date(a.triggeredAt).toLocaleString('en-US', {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'}) : '';
+      const hitStr = a.triggeredAt ? new Date(a.triggeredAt).toLocaleString('en-US', {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'}) : 'Manually Archived';
       triggeredHtml += `
         <div class="alert-card triggered">
           <div class="card-row">
             <span class="symbol">${a.symbol}</span>
-            <span class="meta-text" style="color:var(--orange)">Hit: ${hitStr}</span>
+            <span class="meta-text" style="color:var(--orange)">Status: ${hitStr}</span>
           </div>
           <div class="card-row">
             <span style="font-size:13px; color:#fff;">${a.condition.toUpperCase()} ${a.target}</span>
-            <span style="color:var(--red); cursor:pointer; font-size:11px;" onclick="deleteAlert(${a.id})">Delete</span>
+            <span style="color:var(--text-muted); font-size:11px; font-style:italic;">Archived for Journal</span>
           </div>
         </div>`;
     });
@@ -550,9 +549,17 @@
     }
   }
 
+  // MODIFIED: Instead of splicing/filtering out the alert from the JSON array,
+  // we mark it as inactive (active: false) so it stays in the JSON for journaling history.
   function deleteAlert(id) {
-    alerts = alerts.filter(a => a.id !== id);
-    pushGist();
+    const targetAlert = alerts.find(a => a.id === id);
+    if (targetAlert) {
+      targetAlert.active = false;
+      if (!targetAlert.triggeredAt) {
+        targetAlert.triggeredAt = Date.now(); // Stamp time for your journal log
+      }
+      pushGist();
+    }
   }
 
   function openModal() { document.getElementById('alert-modal').style.display = 'flex'; }
