@@ -114,6 +114,7 @@
       font-weight: bold;
       cursor: pointer;
       font-size: 13px;
+      transition: all 0.2s;
     }
 
     button.btn-secondary {
@@ -178,9 +179,40 @@
       border-radius: 6px;
       margin: 6px 0 14px;
     }
+
+    /* Toast Notification System */
+    #toast-container {
+      position: fixed;
+      top: 20px;
+      right: 20px;
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .toast {
+      background: var(--orange);
+      color: #fff;
+      padding: 15px 20px;
+      border-radius: 8px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+      font-weight: bold;
+      font-size: 14px;
+      animation: slideIn 0.3s ease-out forwards;
+      border-left: 5px solid #fff;
+    }
+
+    @keyframes slideIn {
+      from { transform: translateX(100%); opacity: 0; }
+      to { transform: translateX(0); opacity: 1; }
+    }
   </style>
 </head>
 <body>
+
+<!-- Toast Notification Container -->
+<div id="toast-container"></div>
 
 <div class="container">
   <div class="header">
@@ -229,9 +261,7 @@
   <div class="modal">
     <h3 style="margin-top:0; color:#fff;">➕ Add Remote Alert</h3>
     <label class="meta-text">Symbol</label>
-    <!-- ADDED: list="asset-list" attribute to link input to datalist -->
     <input id="alert-symbol" list="asset-list" placeholder="e.g. BTCUSD" oninput="this.value = this.value.toUpperCase()">
-    <!-- ADDED: datalist element -->
     <datalist id="asset-list"></datalist>
     
     <label class="meta-text">Target Price</label>
@@ -251,7 +281,7 @@
 </div>
 
 <script>
-  // ADDED: List of assets extracted from OCR images and alphabetized
+  // 1. Datalist Population
   const predefinedAssets = [
     "AUDCAD", "AUDJPY", "AUDNZD", "AUDUSD", "Bitcoin", "Bitcoin Cash", "Brent Crude",
     "CADCHF", "CADJPY", "CHFJPY", "CHFSEK", "Copper (CME)", "Dollar Index", "Dow Jones",
@@ -264,7 +294,6 @@
     "Volatility Index", "WTI Crude"
   ];
 
-  // ADDED: Initialize and populate the datalist when script loads
   function populateDatalist() {
     const datalist = document.getElementById('asset-list');
     predefinedAssets.sort((a, b) => a.localeCompare(b)).forEach(asset => {
@@ -275,6 +304,72 @@
   }
   populateDatalist();
 
+  // 2. Audio & Alert System State
+  let soundEnabled = false;
+  let audioCtx = null;
+  let isInitialLoad = true;
+  let knownTriggeredIds = new Set(); // Keeps track of alerts we've already popped up for
+
+  function toggleAudio() {
+    // Browsers require audio contexts to be created/resumed after a user gesture
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume();
+    }
+    
+    soundEnabled = !soundEnabled;
+    const btn = document.getElementById('audio-toggle');
+    
+    if (soundEnabled) {
+      btn.innerText = "🔊 Sound On";
+      btn.style.color = "var(--green)";
+      btn.style.borderColor = "var(--green)";
+      playBeep(); // Play a test beep when turning on
+    } else {
+      btn.innerText = "🔇 Enable Sound";
+      btn.style.color = "var(--text-muted)";
+      btn.style.borderColor = "var(--border-color)";
+    }
+  }
+
+  function playBeep() {
+    if (!soundEnabled || !audioCtx) return;
+    
+    const osc = audioCtx.createOscillator();
+    const gainNode = audioCtx.createGain();
+    
+    osc.connect(gainNode);
+    gainNode.connect(audioCtx.destination);
+    
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(800, audioCtx.currentTime); // High pitch beep
+    gainNode.gain.setValueAtTime(0.5, audioCtx.currentTime); // Volume
+    
+    osc.start();
+    osc.stop(audioCtx.currentTime + 0.5); // Beep for half a second
+  }
+
+  function triggerPopup(alertObj) {
+    playBeep();
+    
+    // Create HTML Toast
+    const toast = document.createElement('div');
+    toast.className = 'toast';
+    toast.innerHTML = `🚨 ALERT: ${alertObj.symbol} crossed ${alertObj.condition} ${alertObj.target}`;
+    
+    document.getElementById('toast-container').appendChild(toast);
+    
+    // Remove the toast after 6 seconds
+    setTimeout(() => {
+      toast.style.opacity = '0';
+      toast.style.transition = 'opacity 0.5s ease';
+      setTimeout(() => toast.remove(), 500);
+    }, 6000);
+  }
+
+  // 3. API & Data Logic
   const GIST_API = "https://api.github.com/gists/d9af592bb4d7c76c2ef5431c94eab49f";
   let GITHUB_TOKEN = localStorage.getItem('user_gh_pat') || "";
 
@@ -301,8 +396,27 @@
       const rawContent = data.files[gistFileName].content;
       const cleaned = rawContent.replace(/,\s*([\]}])/g, '$1');
       const parsed = JSON.parse(cleaned);
+      const incomingAlerts = parsed.alerts || [];
+
+      // Check for newly triggered alerts (compare with knownTriggeredIds)
+      if (!isInitialLoad) {
+        incomingAlerts.forEach(a => {
+          if (a.active === false && !knownTriggeredIds.has(a.id)) {
+            triggerPopup(a);
+          }
+        });
+      }
+
+      // Update our known triggered list so we don't alert on them again
+      incomingAlerts.forEach(a => {
+        if (a.active === false) {
+          knownTriggeredIds.add(a.id);
+        }
+      });
+
+      isInitialLoad = false;
+      alerts = incomingAlerts;
       
-      alerts = parsed.alerts || [];
       render();
       document.getElementById('sync-time').innerText = "Synced: " + new Date().toLocaleTimeString();
       document.getElementById('engine-status').innerText = "🟢 Gist Connected";
@@ -347,7 +461,7 @@
     const activeList = alerts.filter(a => a.active !== false);
     const triggeredList = alerts.filter(a => a.active === false);
 
-    // 1. Calculate Statistics
+    // Calculate Statistics
     document.getElementById('total-open-count').innerText = activeList.length;
 
     const counts = {};
@@ -361,7 +475,7 @@
     });
     document.getElementById('asset-breakdown').innerHTML = breakdownHtml || '<div style="color:var(--text-muted); font-size:11px;">No active trackers</div>';
 
-    // 2. Render Active Trackers
+    // Render Active Trackers
     let activeHtml = "";
     activeList.forEach(a => {
       const createStr = a.createdAt ? new Date(a.createdAt).toLocaleString('en-US', {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'}) : '';
@@ -379,7 +493,7 @@
     });
     document.getElementById('active-list').innerHTML = activeHtml || '<div style="color:var(--text-muted); font-size:12px;">No active trackers.</div>';
 
-    // 3. Render Triggered Alerts (Sorted latest first)
+    // Render Triggered Alerts (Sorted latest first)
     triggeredList.sort((a, b) => (b.triggeredAt || 0) - (a.triggeredAt || 0));
     let triggeredHtml = "";
     triggeredList.forEach(a => {
