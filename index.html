@@ -494,7 +494,7 @@
 
     let activeHtml = "";
     activeList.forEach(a => {
-      const createStr = a.createdAt ? new Date(a.createdAt).toLocaleString('en-US', {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'}) : '';
+      const createStr = a.createdAt ? new Date(a.createdAt).toLocaleString('en-US', {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'}) : '--';
       activeHtml += `
         <div class="alert-card active">
           <div class="card-row">
@@ -503,7 +503,7 @@
           </div>
           <div class="card-row">
             <span style="font-size:13px; color:#fff;">${a.condition.toUpperCase()} ${a.target}</span>
-            <span class="meta-text">${createStr}</span>
+            <span class="meta-text">In: ${createStr}</span>
           </div>
         </div>`;
     });
@@ -512,24 +512,27 @@
     triggeredList.sort((a, b) => (b.triggeredAt || 0) - (a.triggeredAt || 0));
     let triggeredHtml = "";
     triggeredList.forEach(a => {
-      // Determine what text to show based on whether it was naturally triggered or manually deleted
-      let statusText = "";
-      if (a.manuallyDeleted) {
-        statusText = `<span style="color:var(--red); font-weight:bold;">Deleted Manually</span>`;
-      } else {
-        const timeStr = a.triggeredAt ? new Date(a.triggeredAt).toLocaleString('en-US', {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'}) : 'Unknown Time';
-        statusText = `Hit: ${timeStr}`;
-      }
+      // Create Time Strings
+      const createStr = a.createdAt ? new Date(a.createdAt).toLocaleString('en-US', {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'}) : '--';
+      const outStr = a.triggeredAt ? new Date(a.triggeredAt).toLocaleString('en-US', {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'}) : '--';
+
+      // Badge for manually deleted vs naturally triggered
+      const statusBadge = a.manuallyDeleted 
+        ? `<span style="color:var(--red); font-weight:bold; font-size: 11px;">Deleted</span>` 
+        : `<span style="color:var(--orange); font-weight:bold; font-size: 11px;">Triggered</span>`;
 
       triggeredHtml += `
         <div class="alert-card triggered">
           <div class="card-row">
             <span class="symbol">${a.symbol}</span>
-            <span class="meta-text" style="color:var(--orange)">${statusText}</span>
+            ${statusBadge}
           </div>
-          <div class="card-row">
+          <div class="card-row" style="align-items: flex-end; margin-top: 4px;">
             <span style="font-size:13px; color:#fff;">${a.condition.toUpperCase()} ${a.target}</span>
-            <span style="color:var(--text-muted); font-size:11px; font-style:italic;">Archived for Journal</span>
+            <div style="text-align: right; color:var(--text-muted); font-size:11px; line-height:1.4;">
+              <div>In: ${createStr}</div>
+              <div>Out: ${outStr}</div>
+            </div>
           </div>
         </div>`;
     });
