@@ -294,7 +294,7 @@
     "Micro Silver", "NZDCAD", "NZDJPY", "NZDUSD", "Nasdaq 100", "Natural Gas Fut",
     "Platinum (XPT)", "Ripple", "S&P 500", "Silver (CME)", "Silver (FXCM)", "Silver (PepS)",
     "Silver (VanT)", "Solana", "US 10Y Yield", "USDCAD", "USDCHF", "USDJPY",
-    "BTCUSDT", "BTCUSD", "Volatility Index", "WTI Crude"
+    "Volatility Index", "WTI Crude"
   ];
 
   function populateDatalist() {
@@ -346,7 +346,6 @@
     }
   }
 
-  // Play sound 3 times sequentially
   function playBeep() {
     if (!soundEnabled) return;
     
@@ -420,7 +419,8 @@
 
       if (!isInitialLoad) {
         incomingAlerts.forEach(a => {
-          if (a.active === false && !knownTriggeredIds.has(a.id)) {
+          // Exclude manually deleted alerts from triggering the audio popup sequence
+          if (a.active === false && !knownTriggeredIds.has(a.id) && !a.manuallyDeleted) {
             triggerPopup(a);
           }
         });
@@ -499,7 +499,6 @@
         <div class="alert-card active">
           <div class="card-row">
             <span class="symbol">${a.symbol}</span>
-            <!-- Clicking '✕' now archives the alert instead of deleting it permanently -->
             <span style="color:var(--red); cursor:pointer; font-weight:bold;" title="Archive / Set Inactive" onclick="deleteAlert(${a.id})">✕</span>
           </div>
           <div class="card-row">
@@ -513,12 +512,20 @@
     triggeredList.sort((a, b) => (b.triggeredAt || 0) - (a.triggeredAt || 0));
     let triggeredHtml = "";
     triggeredList.forEach(a => {
-      const hitStr = a.triggeredAt ? new Date(a.triggeredAt).toLocaleString('en-US', {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'}) : 'Manually Archived';
+      // Determine what text to show based on whether it was naturally triggered or manually deleted
+      let statusText = "";
+      if (a.manuallyDeleted) {
+        statusText = `<span style="color:var(--red); font-weight:bold;">Deleted Manually</span>`;
+      } else {
+        const timeStr = a.triggeredAt ? new Date(a.triggeredAt).toLocaleString('en-US', {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'}) : 'Unknown Time';
+        statusText = `Hit: ${timeStr}`;
+      }
+
       triggeredHtml += `
         <div class="alert-card triggered">
           <div class="card-row">
             <span class="symbol">${a.symbol}</span>
-            <span class="meta-text" style="color:var(--orange)">Status: ${hitStr}</span>
+            <span class="meta-text" style="color:var(--orange)">${statusText}</span>
           </div>
           <div class="card-row">
             <span style="font-size:13px; color:#fff;">${a.condition.toUpperCase()} ${a.target}</span>
@@ -549,16 +556,21 @@
     }
   }
 
-  // MODIFIED: Instead of splicing/filtering out the alert from the JSON array,
-  // we mark it as inactive (active: false) so it stays in the JSON for journaling history.
   function deleteAlert(id) {
     const targetAlert = alerts.find(a => a.id === id);
     if (targetAlert) {
       targetAlert.active = false;
+      targetAlert.manuallyDeleted = true; // Flag for UI and Audio exclusion
+      
       if (!targetAlert.triggeredAt) {
         targetAlert.triggeredAt = Date.now(); // Stamp time for your journal log
       }
+
+      // Add to known IDs immediately so the next fetch cycle completely ignores it for popups
+      knownTriggeredIds.add(id);
+
       pushGist();
+      render(); // Instantly update the UI so it snaps to the bottom list
     }
   }
 
