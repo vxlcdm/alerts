@@ -229,7 +229,10 @@
   <div class="modal">
     <h3 style="margin-top:0; color:#fff;">➕ Add Remote Alert</h3>
     <label class="meta-text">Symbol</label>
-    <input id="alert-symbol" placeholder="e.g. BTCUSD" oninput="this.value = this.value.toUpperCase()">
+    <!-- ADDED: list="asset-list" attribute to link input to datalist -->
+    <input id="alert-symbol" list="asset-list" placeholder="e.g. BTCUSD" oninput="this.value = this.value.toUpperCase()">
+    <!-- ADDED: datalist element -->
+    <datalist id="asset-list"></datalist>
     
     <label class="meta-text">Target Price</label>
     <input id="alert-target" type="number" step="any" placeholder="0.00">
@@ -248,6 +251,30 @@
 </div>
 
 <script>
+  // ADDED: List of assets extracted from OCR images and alphabetized
+  const predefinedAssets = [
+    "AUDCAD", "AUDJPY", "AUDNZD", "AUDUSD", "Bitcoin", "Bitcoin Cash", "Brent Crude",
+    "CADCHF", "CADJPY", "CHFJPY", "CHFSEK", "Copper (CME)", "Dollar Index", "Dow Jones",
+    "EURAUD", "EURCAD", "EURCHF", "EURGBP", "EURJPY", "EURNOK", "EURNZD", "EURSEK",
+    "EURUSD", "Ethereum", "GBPAUD", "GBPCAD", "GBPJPY", "GBPNZD", "GBPUSD", "Gold (CME)",
+    "Gold (FXCM)", "Gold (PepS)", "Gold (TVC)", "Gold (VanT)", "Litecoin", "Micro Gold",
+    "Micro Silver", "NZDCAD", "NZDJPY", "NZDUSD", "Nasdaq 100", "Natural Gas Fut",
+    "Platinum (XPT)", "Ripple", "S&P 500", "Silver (CME)", "Silver (FXCM)", "Silver (PepS)",
+    "Silver (VanT)", "Solana", "US 10Y Yield", "USDCAD", "USDCHF", "USDJPY",
+    "Volatility Index", "WTI Crude"
+  ];
+
+  // ADDED: Initialize and populate the datalist when script loads
+  function populateDatalist() {
+    const datalist = document.getElementById('asset-list');
+    predefinedAssets.sort((a, b) => a.localeCompare(b)).forEach(asset => {
+      const option = document.createElement('option');
+      option.value = asset;
+      datalist.appendChild(option);
+    });
+  }
+  populateDatalist();
+
   const GIST_API = "https://api.github.com/gists/d9af592bb4d7c76c2ef5431c94eab49f";
   let GITHUB_TOKEN = localStorage.getItem('user_gh_pat') || "";
 
