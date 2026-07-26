@@ -83,6 +83,10 @@
       font-size: 13px;
     }
 
+    .summary-total-badge.triggered {
+      background: var(--orange);
+    }
+
     .breakdown-list {
       display: flex;
       flex-wrap: wrap;
@@ -250,12 +254,16 @@
       <span>🟢 Active Trackers Total</span>
       <span id="total-open-count" class="summary-total-badge">0</span>
     </div>
+    <div class="summary-total" style="margin-top: 4px; border-top: 1px solid var(--border-color); padding-top: 8px;">
+      <span>🔴 Total Triggered Overall</span>
+      <span id="total-triggered-count" class="summary-total-badge triggered">0</span>
+    </div>
     <div id="asset-breakdown" class="breakdown-list">
       <div style="color: var(--text-muted); font-size: 11px;">No active assets</div>
     </div>
   </div>
 
-  <!-- New Automation Settings Panel -->
+  <!-- Automation Settings Panel -->
   <div class="settings-card">
     <div style="font-weight: bold; font-size: 12px; color: var(--accent-color); margin-bottom: 2px;">⚡ Automation Controls</div>
     <div class="settings-row">
@@ -281,9 +289,15 @@
     </div>
   </div>
 
-  <!-- Triggered Alerts -->
+  <!-- Triggered Alerts with Sort Controls -->
   <div>
-    <div style="font-weight:bold; color: var(--text-muted); margin-bottom:8px; border-top: 1px solid var(--border-color); padding-top: 10px;">🔴 Triggered / Archived Alerts</div>
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; border-top: 1px solid var(--border-color); padding-top: 10px;">
+      <span style="font-weight:bold; color: var(--text-muted);">🔴 Triggered / Archived Alerts</span>
+      <select id="sort-order" onchange="render()" style="width: auto; margin: 0; padding: 3px 8px; font-size: 11px; background: var(--card-bg);">
+        <option value="desc">Newest First</option>
+        <option value="asc">Oldest First</option>
+      </select>
+    </div>
     <div id="triggered-list" class="scroll-container">
       <div style="color: var(--text-muted); font-size: 12px;">No triggered alerts.</div>
     </div>
@@ -342,9 +356,8 @@
   let soundEnabled = true;
   let isInitialLoad = true;
   let knownTriggeredIds = new Set();
-  let sessionTabsOpened = 0; // Tracks tabs opened in this batch/session
+  let sessionTabsOpened = 0;
 
-  // Load saved configurations
   document.getElementById('setting-max-tabs').value = localStorage.getItem('tv_max_tabs') || 3;
   document.getElementById('setting-sound-repeats').value = localStorage.getItem('tv_sound_repeats') || 3;
 
@@ -359,7 +372,6 @@
       audioElement.play().then(() => {
         audioElement.pause();
         audioElement.currentTime = 0;
-        console.log("🔊 Custom audio unlocked successfully.");
       }).catch(err => {
         console.warn("Autoplay blocked. Check browser site permissions.", err);
       });
@@ -429,25 +441,18 @@
       setTimeout(() => toast.remove(), 500);
     }, 6000);
 
-    // --- AUTO-OPEN TRADINGVIEW TAB LOGIC ---
     const maxTabs = parseInt(document.getElementById('setting-max-tabs').value) || 3;
     if (sessionTabsOpened < maxTabs) {
       try {
-        // Formulate TradingView chart URL for the asset
         const tvUrl = `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(alertObj.symbol)}`;
         const openedWindow = window.open(tvUrl, '_blank');
         
         if (openedWindow) {
           sessionTabsOpened++;
-          console.log(`📈 Auto-opened TV Tab for ${alertObj.symbol} (${sessionTabsOpened}/${maxTabs})`);
-        } else {
-          console.warn("⚠️ Popup blocker prevented opening the TradingView tab automatically.");
         }
       } catch (err) {
         console.error("Error launching TradingView tab:", err);
       }
-    } else {
-      console.warn(`🛑 Max auto-open tab limit (${maxTabs}) reached for this session. Skipping tab launch for ${alertObj.symbol}.`);
     }
   }
 
@@ -538,7 +543,9 @@
     const activeList = alerts.filter(a => a.active !== false);
     const triggeredList = alerts.filter(a => a.active === false);
 
+    // Update active count & total triggered count badges
     document.getElementById('total-open-count').innerText = activeList.length;
+    document.getElementById('total-triggered-count').innerText = triggeredList.length;
 
     const counts = {};
     activeList.forEach(a => {
@@ -568,7 +575,14 @@
     });
     document.getElementById('active-list').innerHTML = activeHtml || '<div style="color:var(--text-muted); font-size:12px;">No active trackers.</div>';
 
-    triggeredList.sort((a, b) => (b.triggeredAt || 0) - (a.triggeredAt || 0));
+    // Handle Sorting for Triggered Alerts based on dropdown choice
+    const sortOrder = document.getElementById('sort-order').value;
+    triggeredList.sort((a, b) => {
+      const timeA = a.triggeredAt || a.createdAt || 0;
+      const timeB = b.triggeredAt || b.createdAt || 0;
+      return sortOrder === 'asc' ? timeA - timeB : timeB - timeA;
+    });
+
     let triggeredHtml = "";
     triggeredList.forEach(a => {
       const createStr = a.createdAt ? new Date(a.createdAt).toLocaleString('en-US', {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'}) : '--';
