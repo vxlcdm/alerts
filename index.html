@@ -339,7 +339,7 @@
     "Micro Silver", "NZDCAD", "NZDJPY", "NZDUSD", "Nasdaq 100", "Natural Gas Fut",
     "Platinum (XPT)", "Ripple", "S&P 500", "Silver (CME)", "Silver (FXCM)", "Silver (PepS)",
     "Silver (VanT)", "Solana", "US 10Y Yield", "USDCAD", "USDCHF", "USDJPY",
-    "Volatility Index", "WTI Crude", "BTCUSD", "BTCUSDT"
+    "Volatility Index", "WTI Crude", "BTCUSD", "BTCUSDT", "NIFTY", "BANKNIFTY"
   ];
 
   function populateDatalist() {
@@ -466,6 +466,8 @@
   }
 
   let alerts = [];
+  let remoteAliases = {};
+  let remoteSymbols = [];
   let gistFileName = "gistfile1.txt";
 
   async function fetchGist() {
@@ -484,6 +486,10 @@
       const cleaned = rawContent.replace(/,\s*([\]}])/g, '$1');
       const parsed = JSON.parse(cleaned);
       const incomingAlerts = parsed.alerts || [];
+
+      // Preserve configuration variables from Gist
+      if (parsed.aliases) remoteAliases = parsed.aliases;
+      if (parsed.symbols) remoteSymbols = parsed.symbols;
 
       if (!isInitialLoad) {
         incomingAlerts.forEach(a => {
@@ -516,7 +522,13 @@
   async function pushGist() {
     try {
       const payload = { files: {} };
-      payload.files[gistFileName] = { content: JSON.stringify({ alerts: alerts }, null, 2) };
+      payload.files[gistFileName] = { 
+        content: JSON.stringify({ 
+          alerts: alerts, 
+          aliases: remoteAliases, 
+          symbols: remoteSymbols 
+        }, null, 2) 
+      };
       
       const res = await fetch(GIST_API, {
         method: "PATCH",
@@ -543,7 +555,6 @@
     const activeList = alerts.filter(a => a.active !== false);
     const triggeredList = alerts.filter(a => a.active === false);
 
-    // Update active count & total triggered count badges
     document.getElementById('total-open-count').innerText = activeList.length;
     document.getElementById('total-triggered-count').innerText = triggeredList.length;
 
@@ -575,7 +586,6 @@
     });
     document.getElementById('active-list').innerHTML = activeHtml || '<div style="color:var(--text-muted); font-size:12px;">No active trackers.</div>';
 
-    // Handle Sorting for Triggered Alerts based on dropdown choice
     const sortOrder = document.getElementById('sort-order').value;
     triggeredList.sort((a, b) => {
       const timeA = a.triggeredAt || a.createdAt || 0;
@@ -614,6 +624,13 @@
     const condition = document.getElementById('alert-condition').value;
 
     if (symbol && !isNaN(target)) {
+      // Prevent duplicate active alerts
+      const duplicate = alerts.find(a => a.active !== false && a.symbol === symbol && a.condition === condition && a.target === target);
+      if (duplicate) {
+        alert(`⚠️ Active alert for ${symbol} ${condition} ${target} already exists!`);
+        return;
+      }
+
       alerts.push({
         id: Date.now(),
         symbol: symbol,
