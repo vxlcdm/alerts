@@ -329,28 +329,22 @@
 </div>
 
 <script>
-  // 1. Datalist Population
-  const predefinedAssets = [
-    "AUDCAD", "AUDJPY", "AUDNZD", "AUDUSD", "Bitcoin", "Bitcoin Cash", "Brent Crude",
-    "CADCHF", "CADJPY", "CHFJPY", "CHFSEK", "Copper (CME)", "Dollar Index", "Dow Jones",
-    "EURAUD", "EURCAD", "EURCHF", "EURGBP", "EURJPY", "EURNOK", "EURNZD", "EURSEK",
-    "EURUSD", "Ethereum", "GBPAUD", "GBPCAD", "GBPJPY", "GBPNZD", "GBPUSD", "Gold (CME)",
-    "Gold (FXCM)", "Gold (PepS)", "Gold (TVC)", "Gold (VanT)", "Litecoin", "Micro Gold",
-    "Micro Silver", "NZDCAD", "NZDJPY", "NZDUSD", "Nasdaq 100", "Natural Gas Fut",
-    "Platinum (XPT)", "Ripple", "S&P 500", "Silver (CME)", "Silver (FXCM)", "Silver (PepS)",
-    "Silver (VanT)", "Solana", "US 10Y Yield", "USDCAD", "USDCHF", "USDJPY",
-    "Volatility Index", "WTI Crude", "BTCUSD", "BTCUSDT", "NIFTY", "BANKNIFTY"
+  // 1. Datalist Population Handler
+  const fallbackAssets = [
+    "AUDCAD", "AUDJPY", "AUDNZD", "AUDUSD", "BTCUSD", "BTCUSDT", "EURUSD", "GBPUSD", "GOLD", "XAUUSD", "NIFTY", "BANKNIFTY"
   ];
 
-  function populateDatalist() {
+  function populateDatalist(symbolsArray) {
     const datalist = document.getElementById('asset-list');
-    predefinedAssets.sort((a, b) => a.localeCompare(b)).forEach(asset => {
+    datalist.innerHTML = '';
+    const listToUse = symbolsArray && symbolsArray.length > 0 ? symbolsArray : fallbackAssets;
+    listToUse.sort((a, b) => a.localeCompare(b)).forEach(asset => {
       const option = document.createElement('option');
       option.value = asset;
       datalist.appendChild(option);
     });
   }
-  populateDatalist();
+  populateDatalist(fallbackAssets);
 
   // 2. Settings & State Management
   let soundEnabled = true;
@@ -487,9 +481,12 @@
       const parsed = JSON.parse(cleaned);
       const incomingAlerts = parsed.alerts || [];
 
-      // Preserve configuration variables from Gist
+      // Preserve cloud configuration & refresh autocomplete datalist
       if (parsed.aliases) remoteAliases = parsed.aliases;
-      if (parsed.symbols) remoteSymbols = parsed.symbols;
+      if (parsed.symbols) {
+        remoteSymbols = parsed.symbols;
+        populateDatalist(remoteSymbols);
+      }
 
       if (!isInitialLoad) {
         incomingAlerts.forEach(a => {
@@ -619,11 +616,16 @@
   }
 
   function saveAlert() {
-    const symbol = document.getElementById('alert-symbol').value.trim().toUpperCase();
+    let symbol = document.getElementById('alert-symbol').value.trim().toUpperCase();
     const target = parseFloat(document.getElementById('alert-target').value);
     const condition = document.getElementById('alert-condition').value;
 
     if (symbol && !isNaN(target)) {
+      // Resolve shorthand alias (e.g. XAU -> XAUUSD)
+      if (remoteAliases[symbol]) {
+        symbol = remoteAliases[symbol];
+      }
+
       // Prevent duplicate active alerts
       const duplicate = alerts.find(a => a.active !== false && a.symbol === symbol && a.condition === condition && a.target === target);
       if (duplicate) {
