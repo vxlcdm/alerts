@@ -243,7 +243,10 @@
   <div class="header">
     <div>
       <span class="title">📡 TV Web Terminal</span>
-      <span id="engine-status" class="status-badge" style="color: var(--orange);">Syncing...</span>
+      <div style="display: flex; gap: 6px; margin-top: 4px;">
+        <span id="engine-status" class="status-badge" style="color: var(--orange);">Gist: Syncing...</span>
+        <span id="tablet-status" class="status-badge" style="color: var(--text-muted);">Tablet: Checking...</span>
+      </div>
     </div>
     <button onclick="openModal()">+ Add Alert</button>
   </div>
@@ -260,19 +263,6 @@
     </div>
     <div id="asset-breakdown" class="breakdown-list">
       <div style="color: var(--text-muted); font-size: 11px;">No active assets</div>
-    </div>
-  </div>
-
-  <!-- Automation Settings Panel -->
-  <div class="settings-card">
-    <div style="font-weight: bold; font-size: 12px; color: var(--accent-color); margin-bottom: 2px;">⚡ Automation Controls</div>
-    <div class="settings-row">
-      <span class="meta-text">Max Auto-Open TV Tabs per Batch:</span>
-      <input type="number" id="setting-max-tabs" value="3" min="1" max="20" onchange="saveSettings()">
-    </div>
-    <div class="settings-row">
-      <span class="meta-text">Sound Repeat Count:</span>
-      <input type="number" id="setting-sound-repeats" value="3" min="1" max="10" onchange="saveSettings()">
     </div>
   </div>
 
@@ -300,6 +290,19 @@
     </div>
     <div id="triggered-list" class="scroll-container">
       <div style="color: var(--text-muted); font-size: 12px;">No triggered alerts.</div>
+    </div>
+  </div>
+
+  <!-- Automation Settings Panel (Moved to Bottom) -->
+  <div class="settings-card">
+    <div style="font-weight: bold; font-size: 12px; color: var(--accent-color); margin-bottom: 2px;">⚡ Automation Controls</div>
+    <div class="settings-row">
+      <span class="meta-text">Max Auto-Open TV Tabs per Batch:</span>
+      <input type="number" id="setting-max-tabs" value="3" min="0" max="20" onchange="saveSettings()">
+    </div>
+    <div class="settings-row">
+      <span class="meta-text">Sound Repeat Count:</span>
+      <input type="number" id="setting-sound-repeats" value="3" min="0" max="10" onchange="saveSettings()">
     </div>
   </div>
 </div>
@@ -481,6 +484,25 @@
       const parsed = JSON.parse(cleaned);
       const incomingAlerts = parsed.alerts || [];
 
+      // --- TABLET HEARTBEAT EVALUATION ---
+      const tabletBadge = document.getElementById('tablet-status');
+      if (parsed.tabletLastSeen) {
+        const timeDiff = Date.now() - parsed.tabletLastSeen;
+        if (timeDiff < 45000) {
+          tabletBadge.innerText = "Tablet: Online 🟢";
+          tabletBadge.style.color = "var(--green)";
+          tabletBadge.style.borderColor = "var(--green)";
+        } else {
+          tabletBadge.innerText = "Tablet: Asleep 💤";
+          tabletBadge.style.color = "var(--orange)";
+          tabletBadge.style.borderColor = "var(--orange)";
+        }
+      } else {
+        tabletBadge.innerText = "Tablet: Offline 🔴";
+        tabletBadge.style.color = "var(--red)";
+        tabletBadge.style.borderColor = "var(--red)";
+      }
+
       // Preserve cloud configuration & refresh autocomplete datalist
       if (parsed.aliases) remoteAliases = parsed.aliases;
       if (parsed.symbols) {
@@ -507,11 +529,11 @@
       
       render();
       document.getElementById('sync-time').innerText = "Synced: " + new Date().toLocaleTimeString();
-      document.getElementById('engine-status').innerText = "🟢 Gist Connected";
+      document.getElementById('engine-status').innerText = "Gist: Connected 🟢";
       document.getElementById('engine-status').style.color = "var(--green)";
     } catch (err) {
       document.getElementById('sync-time').innerText = "Sync Error: " + err.message;
-      document.getElementById('engine-status').innerText = "🔴 Gist Auth Error";
+      document.getElementById('engine-status').innerText = "Gist: Auth Error 🔴";
       document.getElementById('engine-status').style.color = "var(--red)";
     }
   }
@@ -621,12 +643,10 @@
     const condition = document.getElementById('alert-condition').value;
 
     if (symbol && !isNaN(target)) {
-      // Resolve shorthand alias (e.g. XAU -> XAUUSD)
       if (remoteAliases[symbol]) {
         symbol = remoteAliases[symbol];
       }
 
-      // Prevent duplicate active alerts
       const duplicate = alerts.find(a => a.active !== false && a.symbol === symbol && a.condition === condition && a.target === target);
       if (duplicate) {
         alert(`⚠️ Active alert for ${symbol} ${condition} ${target} already exists!`);
