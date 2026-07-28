@@ -484,16 +484,27 @@
       const parsed = JSON.parse(cleaned);
       const incomingAlerts = parsed.alerts || [];
 
-      // --- TABLET HEARTBEAT EVALUATION ---
+      // --- TABLET HEARTBEAT EVALUATION (WITH IST DATE & TIME) ---
       const tabletBadge = document.getElementById('tablet-status');
       if (parsed.tabletLastSeen) {
         const timeDiff = Date.now() - parsed.tabletLastSeen;
+        
+        const istDateTimeStr = new Date(parsed.tabletLastSeen).toLocaleString('en-US', {
+          timeZone: 'Asia/Kolkata',
+          month: 'short',
+          day: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+          hour12: true
+        });
+
         if (timeDiff < 45000) {
-          tabletBadge.innerText = "Tablet: Online 🟢";
+          tabletBadge.innerText = `Tablet: Online 🟢 (${istDateTimeStr} IST)`;
           tabletBadge.style.color = "var(--green)";
           tabletBadge.style.borderColor = "var(--green)";
         } else {
-          tabletBadge.innerText = "Tablet: Asleep 💤";
+          tabletBadge.innerText = `Tablet: Asleep 💤 (${istDateTimeStr} IST)`;
           tabletBadge.style.color = "var(--orange)";
           tabletBadge.style.borderColor = "var(--orange)";
         }
